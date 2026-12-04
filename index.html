@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moving Bin Rak Inventory</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--ink:#14213d;--muted:#5b6678;--line:#cfd6df;--accent:#ffc20e}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:16px 20px;display:flex;align-items:center;gap:16px;border-bottom:4px solid var(--accent)}
+header img{height:52px;max-width:140px;object-fit:contain;background:#fff;border-radius:6px;padding:4px}
+header h1{margin:0;font:700 clamp(24px,5vw,36px)/1.1 "Barlow Condensed",sans-serif}
+header p{margin:4px 0 0;color:#c5cddb}
+main{max-width:520px;margin:0 auto;padding:20px}
+section{background:#fff;border:1px solid var(--line);border-radius:6px;padding:20px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:14px 0 4px}label:first-child{margin-top:0}
+input{width:100%;padding:13px 12px;border:1px solid var(--line);border-radius:6px;font:600 18px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.03em}
+input::placeholder{text-transform:none;font-weight:400;letter-spacing:0;color:#9aa3b2}
+input:focus-visible,button:focus-visible{outline:3px solid #2b6cff;outline-offset:2px}
+.go{margin-top:18px;width:100%;padding:14px;border:0;border-radius:6px;background:var(--ink);color:#fff;font:600 16px Barlow,sans-serif;cursor:pointer}
+.go:disabled{opacity:.45;cursor:not-allowed}
+#msg{margin-top:12px;padding:10px 12px;border-radius:6px}
+.ok{background:#e3f4ec;color:#145c3a}.err{background:#f8e6e7;color:#8f2226}
+h2{margin:0 0 8px;font:700 20px "Barlow Condensed",sans-serif}
+#recent{list-style:none;margin:0;padding:0}
+#recent li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 12px}
+#recent li:last-child{border:0}#recent b{min-width:110px}.mv{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <!-- Upload file logo ke GitHub dengan nama logo.png (satu folder dengan file ini) -->
+  <img src="logo.png" alt="Logo perusahaan" onerror="this.remove()">
+  <div><h1>Moving Bin Rak Inventory</h1><p>Catat pemindahan bin: SKU, picking area, dan storage area.</p></div>
+</header>
+<main>
+  <form id="f"><section>
+    <label for="sku">SKU NYA BOSKU</label>
+    <input id="sku" required maxlength="40" autocomplete="off" autocapitalize="characters" autofocus placeholder="Scan atau ketik SKU">
+    <label for="picking">Picking area jokowi</label>
+    <input id="picking" required maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="Contoh: A-01-02">
+    <label for="storage">Storage area prabowo</label>
+    <input id="storage" required maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="Contoh: R-05-03">
+    <button class="go" id="btn">Simpan</button>
+    <div id="msg" hidden role="status"></div>
+  </section></form>
+  <section id="rc" hidden>
+    <h2>Tersimpan sesi ini</h2>
+    <ul id="recent"></ul>
+  </section>
+</main>
+
+<script>
+// Ganti dengan URL Web App dari Google Apps Script (lihat panduan)
+const API_URL = "https://script.google.com/macros/s/AKfycbxJnC8-R_cH_kIRn4HD3OuKHf87Uc2anjEvEszlVfCqTWLrbYxqUHz0CUhlROPlt4tVJQ/exec";
+
+const $ = id => document.getElementById(id);
+const say = (t, c) => { const m = $("msg"); m.textContent = t; m.className = c || ""; m.hidden = !t; };
+
+// Tombol Enter (termasuk dari scanner barcode) pindah ke kolom berikutnya; di kolom terakhir baru mengirim
+[["sku", "picking"], ["picking", "storage"]].forEach(([a, b]) => {
+  $(a).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $(b).focus(); } });
+});
+["sku", "picking", "storage"].forEach(id => $(id).addEventListener("input", e => { e.target.value = e.target.value.toUpperCase(); }));
+
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  if (API_URL.includes("PASTE_URL")) return say("URL Web App belum diisi di file ini. Hubungi admin.", "err");
+  $("btn").disabled = true; say("Menyimpan…", "ok");
+  try {
+    const r = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" }, // text/plain agar tidak kena preflight CORS
+      body: JSON.stringify({ sku: $("sku").value, picking: $("picking").value, storage: $("storage").value })
+    });
+    const res = await r.json();
+    if (res.ok) {
+      say("Tersimpan: " + res.sku, "ok");
+      const li = document.createElement("li");
+      const b = document.createElement("b"); b.textContent = res.sku;
+      const m = document.createElement("span"); m.className = "mv"; m.textContent = "Picking " + res.picking + " · Storage " + res.storage;
+      li.append(b, m); $("recent").prepend(li); $("rc").hidden = false;
+      while ($("recent").children.length > 8) $("recent").lastChild.remove();
+      $("f").reset(); $("sku").focus();
+    } else say(res.error || "Gagal menyimpan.", "err");
+  } catch (err) {
+    say("Tidak bisa terhubung ke server. Pastikan akses Web App diatur ke Anyone, lalu coba lagi.", "err");
+  }
+  $("btn").disabled = false;
+};
+</script>
+</body>
+</html>
